@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Diákcsoport-kezelő — egyfájl</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#7c3aed;--muted:#9aa4b2;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:linear-gradient(180deg,#071126 0%,#081026 100%);color:#e6eef8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .wrap{width:100%;max-width:980px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    textarea{width:100%;height:280px;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:inherit;resize:vertical}
+    input[type=number], input[type=text], select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;background:linear-gradient(90deg,var(--accent),#4f46e5);border:none;color:white;font-weight:600;cursor:pointer}
+    .muted-btn{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .result{margin-top:12px;max-height:420px;overflow:auto;padding:8px;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}
+    .group{padding:8px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02)}
+    .student{padding:6px 8px;border-radius:6px;margin:4px 0;background:rgba(255,255,255,0.01);display:flex;justify-content:space-between;align-items:center}
+    .picked{background:linear-gradient(90deg,rgba(124,58,237,0.18),rgba(79,70,229,0.12));box-shadow:0 6px 18px rgba(79,70,229,0.08);transform:scale(1.02)}
+    .picker-area{display:flex;flex-direction:column;gap:8px}
+    .big-picked{font-size:22px;font-weight:700;padding:12px;border-radius:10px;text-align:center;background:linear-gradient(90deg,#111827,rgba(255,255,255,0.02))}
+    footer{margin-top:12px;color:var(--muted);font-size:13px}
+    @media (max-width:860px){.grid{grid-template-columns:1fr;}.card{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Diákcsoport-kezelő (egyfájl)</h1>
+      <div style="margin-left:auto;color:var(--muted);font-size:13px">Használat: neveket soronként vagy vesszővel elválasztva.</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <label for="names">Diákok nevei</label>
+        <textarea id="names" placeholder="Pl.:\nKovács Anna\nNagy Bence\nSzabó Csilla\n...">Kovács Anna
+Nagy Bence
+Szabó Csilla
+Tóth Dóra
+Varga Péter
+Horváth Lili
+Molnár Gábor
+Farkas Gergő
+Kiss Máté
+Németh Eszter</textarea>
+
+        <div class="controls">
+          <button class="btn" id="shuffleBtn">Névlista véletlen sorrendbe</button>
+          <button class="btn" id="pickBtn">Kisorsol egy diákot</button>
+          <button class="muted-btn" id="clearBtn">Töröl</button>
+          <button class="muted-btn" id="pasteSampleBtn">Minta vissza</button>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+        <label>Véletlenszerű csoportok</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center">
+          <div>
+            <label class="muted">Csoportok száma</label>
+            <input type="number" id="groupCount" min="1" value="3">
+          </div>
+          <div>
+            <label class="muted">Max tag/csoport (üres = nem használ)</label>
+            <input type="number" id="maxPerGroup" min="1" placeholder="pl. 4">
+          </div>
+        </div>
+        <div class="controls">
+          <button class="btn" id="makeGroupsBtn">Csoportok létrehozása</button>
+          <button class="muted-btn" id="exportBtn">Exportálás CSV</button>
+        </div>
+
+        <div class="result" id="groupsResult" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <div class="picker-area">
+          <label>Kisorsolt diák</label>
+          <div class="big-picked" id="pickedDisplay">— még nincs kiválasztva —</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="spinPickBtn">Látványos kisorsolás</button>
+            <button class="btn" id="quickPickBtn">Gyors kisorsolás</button>
+            <button class="muted-btn" id="copyPickBtn">Másolás</button>
+          </div>
+
+          <hr style="margin:8px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+          <label>Elsődleges véletlenszerűség</label>
+          <select id="rngAlgo">
+            <option value="crypto">Kryptográfiailag erősebb (crypto.getRandomValues)</option>
+            <option value="math">Gyors (Math.random)</option>
+          </select>
+
+          <div style="margin-top:8px;color:var(--muted);font-size:13px">Megjegyzés: a crypto opció modern böngészőkben elérhető és kiszámíthatatlanabb eredményt ad.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>Kapcsolat: használat közben jelöld ki a neveket, majd kattints a kívánt gombra.</footer>
+  </div>
+
+<script>
+  // Util: parse names from textarea
+  function getNames(){
+    const raw = document.getElementById('names').value.trim();
+    if(!raw) return [];
+    // split on newlines or commas; remove empty items
+    const parts = raw.split(/\n|,|;/).map(s=>s.trim()).filter(Boolean);
+    // remove duplicates while preserving order
+    const seen = new Set();
+    return parts.filter(p=>{ if(seen.has(p)) return false; seen.add(p); return true });
+  }
+
+  // crypto-safe random number in range [0, n)
+  function randInt(n, useCrypto){
+    if(n<=0) return 0;
+    if(useCrypto && window.crypto && crypto.getRandomValues){
+      // rejection sampling
+      const max = Math.floor(0xFFFFFFFF / n) * n;
+      let r;
+      const arr = new Uint32Array(1);
+      do{ crypto.getRandomValues(arr); r = arr[0]; } while(r >= max);
+      return r % n;
+    }
+    return Math.floor(Math.random()*n);
+  }
+
+  // Fisher-Yates shuffle using chosen RNG
+  function shuffleArray(array, useCrypto){
+    const a = array.slice();
+    for(let i=a.length-1;i>0;i--){
+      const j = randInt(i+1, useCrypto);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // UI handlers
+  document.getElementById('shuffleBtn').addEventListener('click', ()=>{
+    const names = getNames();
+    if(names.length===0){ alert('Adj meg legalább egy nevet!'); return }
+    const useCrypto = document.getElementById('rngAlgo').value === 'crypto';
+    const shuffled = shuffleArray(names, useCrypto);
+    document.getElementById('names').value = shuffled.join('\n');
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', ()=>{
+    if(confirm('Tényleg törölni szeretnéd a névlistát?')) document.getElementById('names').value='';
+  });
+  document.getElementById('pasteSampleBtn').addEventListener('click', ()=>{
+    if(confirm('Visszaállítod a minta listát?')){
+      document.getElementById('names').value = `Kovács Anna\nNagy Bence\nSzabó Csilla\nTóth Dóra\nVarga Péter\nHorváth Lili\nMolnár Gábor\nFarkas Gergő\nKiss Máté\nNémeth Eszter`;
+    }
+  });
+
+  document.getElementById('makeGroupsBtn').addEventListener('click', ()=>{
+    const names = getNames();
+    if(names.length===0){ alert('Adj meg legalább egy nevet!'); return }
+    const useCrypto = document.getElementById('rngAlgo').value === 'crypto';
+    const maxPerGroupInput = document.getElementById('maxPerGroup').value;
+    const groupCountInput = parseInt(document.getElementById('groupCount').value) || 1;
+
+    let groups = [];
+    // if maxPerGroup given, compute number of groups from it
+    if(maxPerGroupInput){
+      const maxPer = parseInt(maxPerGroupInput);
+      const needed = Math.ceil(names.length / maxPer);
+      groups = Array.from({length:needed},()=>[]);
+    } else {
+      const gc = Math.max(1, groupCountInput);
+      groups = Array.from({length:gc},()=>[]);
+    }
+
+    const shuffled = shuffleArray(names, useCrypto);
+    // round-robin distribute
+    for(let i=0;i<shuffled.length;i++){
+      groups[i % groups.length].push(shuffled[i]);
+    }
+
+    // render
+    const out = document.getElementById('groupsResult');
+    out.innerHTML = '';
+    groups.forEach((g,i)=>{
+      const div = document.createElement('div'); div.className='group';
+      const title = document.createElement('div'); title.style.fontWeight='700'; title.style.marginBottom='6px'; title.textContent = `Csoport ${i+1} — (${g.length} fő)`;
+      div.appendChild(title);
+      g.forEach(name=>{
+        const s = document.createElement('div'); s.className='student'; s.textContent = name;
+        div.appendChild(s);
+      });
+      out.appendChild(div);
+    });
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', ()=>{
+    const out = document.getElementById('groupsResult');
+    if(!out.innerText.trim()){ alert('Nincs csoport eredmény, először hozz létre csoportokat.'); return }
+    // create simple CSV: Group;Name
+    const lines = [];
+    const groupDivs = out.querySelectorAll('.group');
+    groupDivs.forEach((gd,idx)=>{
+      const students = gd.querySelectorAll('.student');
+      students.forEach(s=>{
+        lines.push(`"${idx+1}";"${s.textContent.replace(/"/g,'""')}"`);
+      });
+    });
+    const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'csoportok.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  // quick pick
+  document.getElementById('quickPickBtn').addEventListener('click', ()=>{
+    const names = getNames(); if(names.length===0){ alert('Adj meg legalább egy nevet!'); return }
+    const useCrypto = document.getElementById('rngAlgo').value === 'crypto';
+    const idx = randInt(names.length, useCrypto);
+    showPicked(names[idx]);
+  });
+
+  // flashy pick: simulate rolling through names
+  document.getElementById('spinPickBtn').addEventListener('click', async ()=>{
+    const names = getNames(); if(names.length===0){ alert('Adj meg legalább egy nevet!'); return }
+    const useCrypto = document.getElementById('rngAlgo').value === 'crypto';
+    // perform animation: show random names quickly then slow down
+    const display = document.getElementById('pickedDisplay');
+    const rounds = 45;
+    for(let i=0;i<rounds;i++){
+      const idx = randInt(names.length, useCrypto);
+      display.textContent = names[idx];
+      // slowing timing: 6ms -> 120ms
+      const t = Math.min(6 + Math.pow(i/rounds,2)*140, 140);
+      await new Promise(r=>setTimeout(r,t));
+    }
+    // final fair pick
+    const finalIdx = randInt(names.length, useCrypto);
+    const finalName = names[finalIdx];
+    showPicked(finalName, true);
+  });
+
+  function showPicked(name, highlight=false){
+    const display = document.getElementById('pickedDisplay');
+    display.textContent = name;
+    // briefly flash classes
+    display.classList.remove('picked');
+    if(highlight) display.classList.add('picked');
+    setTimeout(()=>display.classList.remove('picked'), 2500);
+  }
+
+  document.getElementById('pickBtn').addEventListener('click', ()=>{
+    // alias to quick
+    document.getElementById('quickPickBtn').click();
+  });
+
+  document.getElementById('copyPickBtn').addEventListener('click', ()=>{
+    const txt = document.getElementById('pickedDisplay').textContent;
+    if(!txt || txt.includes('—')){ alert('Nincs kiválasztott név másoláshoz.'); return }
+    navigator.clipboard.writeText(txt).then(()=>alert('Kiválasztott név a vágólapra másolva.')).catch(()=>alert('Másolás nem sikerült.')); 
+  });
+
+  // allow double-click on groups to copy list
+  document.getElementById('groupsResult').addEventListener('dblclick', (e)=>{
+    const target = e.target;
+    if(target.classList.contains('group') || target.classList.contains('student')){
+      navigator.clipboard.writeText(target.innerText).then(()=>alert('Másolva: ' + target.innerText)).catch(()=>{});
+    }
+  });
+
+  // small accessibility: allow Enter on inputs to trigger group creation
+  document.getElementById('groupCount').addEventListener('keydown', (e)=>{ if(e.key==='Enter') document.getElementById('makeGroupsBtn').click(); });
+  document.getElementById('maxPerGroup').addEventListener('keydown', (e)=>{ if(e.key==='Enter') document.getElementById('makeGroupsBtn').click(); });
+
+</script>
+</body>
+</html>
